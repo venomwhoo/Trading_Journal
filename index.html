@@ -1569,19 +1569,18 @@
                   </div>
 
                   <div class="form-group">
-                    <label class="form-label" for="fSide">Side *</label>
-                    <select id="fSide" class="form-control" required>
-                      <option value="CALL">CALL</option>
-                      <option value="PUT">PUT</option>
+                    <label class="form-label" for="fIndex">Index *</label>
+                    <select id="fIndex" class="form-control" required>
+                      <option value="NIFTY 50">NIFTY 50</option>
+                      <option value="SENSEX">SENSEX</option>
                     </select>
                   </div>
 
                   <div class="form-group">
-                    <label class="form-label" for="fReversal">Reversal Trade *</label>
-                    <select id="fReversal" class="form-control" required>
-                      <option value="NO">NO</option>
-                      <option value="YES">YES</option>
-                      <option value="N/A">N/A</option>
+                    <label class="form-label" for="fSide">Side *</label>
+                    <select id="fSide" class="form-control" required>
+                      <option value="CALL">CALL</option>
+                      <option value="PUT">PUT</option>
                     </select>
                   </div>
 
@@ -1592,7 +1591,7 @@
 
                   <div class="form-group">
                     <label class="form-label" for="fSl">SL Price</label>
-                    <input id="fSl" type="number" step="0.01" class="form-control tabular" placeholder="0.00" />
+                    <input id="fSl" type="number" step="0.01" class="form-control tabular" placeholder="0.00" oninput="updateRiskRewardPreview()" />
                   </div>
 
                   <div class="form-group">
@@ -1614,6 +1613,11 @@
                   </div>
 
                   <div class="form-group">
+                    <label class="form-label" for="fRiskReward">Risk : Reward (Captured)</label>
+                    <input id="fRiskReward" type="text" class="form-control tabular" placeholder="Auto from Entry, SL & Points" readonly style="background: var(--bg-canvas); font-weight: 700;" />
+                  </div>
+
+                  <div class="form-group">
                     <label class="form-label" for="fResult">Result *</label>
                     <select id="fResult" class="form-control" required>
                       <option value="WIN">WIN</option>
@@ -1622,7 +1626,16 @@
                     </select>
                   </div>
 
-                  <div class="form-group span-3">
+                  <div class="form-group">
+                    <label class="form-label" for="fReversal">Reversal Trade *</label>
+                    <select id="fReversal" class="form-control" required>
+                      <option value="NO">NO</option>
+                      <option value="YES">YES</option>
+                      <option value="N/A">N/A</option>
+                    </select>
+                  </div>
+
+                  <div class="form-group">
                     <label class="form-label" for="fSetup">Setup & PCR</label>
                     <input id="fSetup" type="text" class="form-control" placeholder="e.g., VWAP Breakout · PCR 1.18" />
                   </div>
@@ -1702,6 +1715,11 @@
               <input id="filterSearch" type="text" class="form-control filter-search" placeholder="Search setup, PCR, mistake, notes..." oninput="renderHistoryTable()" />
               <input id="filterDateFrom" type="date" class="form-control" title="From Date" onchange="renderHistoryTable()" />
               <input id="filterDateTo" type="date" class="form-control" title="To Date" onchange="renderHistoryTable()" />
+              <select id="filterIndex" class="form-control" onchange="renderHistoryTable()">
+                <option value="ALL">All Indexes</option>
+                <option value="NIFTY 50">NIFTY 50</option>
+                <option value="SENSEX">SENSEX</option>
+              </select>
               <select id="filterSide" class="form-control" onchange="renderHistoryTable()">
                 <option value="ALL">All Sides</option>
                 <option value="CALL">CALL</option>
@@ -2087,6 +2105,21 @@
       return prefix + val.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
 
+    function calculateRR(entry, sl, points) {
+      if (
+        entry === null || entry === undefined || entry === "" ||
+        sl === null || sl === undefined || sl === "" ||
+        points === null || points === undefined || points === ""
+      ) {
+        return "";
+      }
+      const risk = Math.abs(Number(entry) - Number(sl));
+      const reward = Number(points);
+      if (isNaN(risk) || risk <= 0 || isNaN(reward)) return "";
+      const ratio = reward / risk;
+      return "1 : " + ratio.toFixed(2);
+    }
+
     function todayISO() {
       const d = new Date();
       const y = d.getFullYear();
@@ -2455,25 +2488,46 @@
     }
 
     /* 2. ADD / EDIT TRADE FORM */
-  function onPriceInput() {
+    function updateRiskRewardPreview() {
+      const entryVal = document.getElementById("fEntry").value;
+      const slVal = document.getElementById("fSl").value;
+      const pointsVal = document.getElementById("fPoints").value;
+      const rrInput = document.getElementById("fRiskReward");
+      const rr = calculateRR(entryVal, slVal, pointsVal);
+      rrInput.value = rr;
+      rrInput.classList.remove("text-profit", "text-loss");
+      if (rr && pointsVal !== "") {
+        const pts = Number(pointsVal);
+        if (pts > 0) rrInput.classList.add("text-profit");
+        else if (pts < 0) rrInput.classList.add("text-loss");
+      }
+    }
+
+    function onPriceInput() {
       recalcPointsAuto();
+      updateRiskRewardPreview();
     }
 
     function recalcPointsAuto() {
       const entryVal = document.getElementById("fEntry").value;
       const exitVal = document.getElementById("fExit").value;
-      if (entryVal === "" || exitVal === "") return;
+      if (entryVal === "" || exitVal === "") {
+        updateRiskRewardPreview();
+        return;
+      }
       const diff = Math.round((Number(exitVal) - Number(entryVal)) * 100) / 100;
       if (isNaN(diff)) return;
       state.pointsManuallyEdited = false;
       document.getElementById("fPoints").value = diff.toFixed(2);
       autoSelectResultFromPoints(diff);
+      updateRiskRewardPreview();
     }
 
     function onManualPointsInput() {
       state.pointsManuallyEdited = true;
       const val = Number(document.getElementById("fPoints").value);
       if (!isNaN(val)) autoSelectResultFromPoints(val);
+      updateRiskRewardPreview();
     }
 
     function autoSelectResultFromPoints(pts) {
@@ -2572,9 +2626,12 @@
 
       document.getElementById("tradeForm").reset();
       document.getElementById("fDate").value = todayISO();
+      document.getElementById("fIndex").value = "NIFTY 50";
       document.getElementById("fSide").value = "CALL";
       document.getElementById("fResult").value = "WIN";
       document.getElementById("fReversal").value = "NO";
+      document.getElementById("fRiskReward").value = "";
+      document.getElementById("fRiskReward").classList.remove("text-profit", "text-loss");
       document.getElementById("tradeFormHeading").textContent = "Log Daily Trade";
       document.getElementById("tradeFormSub").textContent = "Saved directly to your Google Sheet and Drive";
       document.getElementById("saveTradeBtn").textContent = "Save Trade to Google Sheets";
@@ -2595,6 +2652,7 @@
       state.editingTradeId = trade.trade_id;
       state.pointsManuallyEdited = true;
       document.getElementById("fDate").value = trade.date;
+      document.getElementById("fIndex").value = trade.index_name || "NIFTY 50";
       document.getElementById("fEntry").value = trade.entry_price !== null && trade.entry_price !== "" ? trade.entry_price : "";
       document.getElementById("fSl").value = trade.sl_price !== null && trade.sl_price !== "" ? trade.sl_price : "";
       document.getElementById("fTarget").value = trade.target_price !== null && trade.target_price !== "" ? trade.target_price : "";
@@ -2607,6 +2665,10 @@
       document.getElementById("fMistake").value = trade.mistake_lesson || "";
       document.getElementById("fObservation").value = trade.market_observation || "";
       document.getElementById("fNotes").value = trade.notes || "";
+      updateRiskRewardPreview();
+      if (!document.getElementById("fRiskReward").value && trade.risk_reward) {
+        document.getElementById("fRiskReward").value = trade.risk_reward;
+      }
 
       document.getElementById("tradeFormHeading").textContent = "Edit Trade (" + trade.date + ")";
       document.getElementById("tradeFormSub").textContent = "Trade ID: " + trade.trade_id;
@@ -2650,24 +2712,27 @@
     async function handleTradeSubmit(event) {
       event.preventDefault();
       const date = document.getElementById("fDate").value;
+      const indexName = document.getElementById("fIndex").value;
       const entry = document.getElementById("fEntry").value;
       const sl = document.getElementById("fSl").value;
       const target = document.getElementById("fTarget").value;
       const exit = document.getElementById("fExit").value;
       const points = document.getElementById("fPoints").value;
 
-     if (!date || points === "") {
+      if (!date || points === "") {
         showToast("Please complete Date and Points Captured fields.", "error");
         return;
       }
 
       const tradePayload = {
         date: date,
+        index_name: indexName,
         entry_price: entry === "" ? "" : Number(entry),
         sl_price: sl === "" ? "" : Number(sl),
         target_price: target === "" ? "" : Number(target),
         exit_price: exit === "" ? "" : Number(exit),
         points_captured: Number(points),
+        risk_reward: calculateRR(entry, sl, points),
         side: document.getElementById("fSide").value,
         result: document.getElementById("fResult").value,
         reversal: document.getElementById("fReversal").value,
@@ -2747,16 +2812,18 @@
       const q = (document.getElementById("filterSearch").value || "").toLowerCase().trim();
       const from = document.getElementById("filterDateFrom").value;
       const to = document.getElementById("filterDateTo").value;
+      const indexFilter = document.getElementById("filterIndex").value;
       const side = document.getElementById("filterSide").value;
       const result = document.getElementById("filterResult").value;
 
       return state.trades.filter(function(t) {
+        if (indexFilter !== "ALL" && (t.index_name || "") !== indexFilter) return false;
         if (side !== "ALL" && t.side !== side) return false;
         if (result !== "ALL" && t.result !== result) return false;
         if (from && t.date < from) return false;
         if (to && t.date > to) return false;
         if (q) {
-          const hay = [t.date, t.setup_pcr, t.mistake_lesson, t.market_observation, t.notes, t.side, t.result].join(" ").toLowerCase();
+          const hay = [t.date, t.index_name, t.setup_pcr, t.mistake_lesson, t.market_observation, t.notes, t.side, t.result].join(" ").toLowerCase();
           if (hay.indexOf(q) === -1) return false;
         }
         return true;
@@ -2767,6 +2834,7 @@
       document.getElementById("filterSearch").value = "";
       document.getElementById("filterDateFrom").value = "";
       document.getElementById("filterDateTo").value = "";
+      document.getElementById("filterIndex").value = "ALL";
       document.getElementById("filterSide").value = "ALL";
       document.getElementById("filterResult").value = "ALL";
       renderHistoryTable();
@@ -2793,6 +2861,7 @@
       const rows = trades.map(function(t) {
         const pts = Number(t.points_captured) || 0;
         const ptsCls = pts > 0 ? "text-profit" : (pts < 0 ? "text-loss" : "");
+        const rrVal = t.risk_reward || calculateRR(t.entry_price, t.sl_price, t.points_captured);
         const resCls = t.result === "WIN" ? "badge-win" : (t.result === "LOSS" ? "badge-loss" : "badge-ctc");
         const sideCls = t.side === "CALL" ? "badge-call" : "badge-put";
         const scCount = (t.screenshots || []).length;
@@ -2803,11 +2872,13 @@
         return (
           '<tr>' +
             '<td class="tabular" style="font-weight: 600; white-space: nowrap;">' + escapeHtml(t.date) + '</td>' +
+            '<td><span class="badge badge-neutral">' + escapeHtml(t.index_name || "—") + '</span></td>' +
             '<td class="tabular">' + formatNum(t.entry_price) + '</td>' +
             '<td class="tabular">' + formatNum(t.sl_price) + '</td>' +
             '<td class="tabular">' + formatNum(t.target_price) + '</td>' +
             '<td class="tabular">' + formatNum(t.exit_price) + '</td>' +
             '<td class="tabular ' + ptsCls + '" style="font-weight: 700;">' + formatPoints(pts) + '</td>' +
+            '<td class="tabular ' + (rrVal ? ptsCls : 'text-muted') + '" style="font-weight: 700; white-space: nowrap;">' + escapeHtml(rrVal || "—") + '</td>' +
             '<td><span class="badge ' + sideCls + '">' + escapeHtml(t.side) + '</span></td>' +
             '<td><span class="badge ' + resCls + '">' + escapeHtml(t.result) + '</span></td>' +
             '<td><span class="badge badge-neutral">' + escapeHtml(t.reversal || "N/A") + '</span></td>' +
@@ -2836,7 +2907,7 @@
       return (
         '<table>' +
           '<thead><tr>' +
-            '<th>Date</th><th>Entry</th><th>SL</th><th>Target</th><th>Exit</th><th>Points</th>' +
+            '<th>Date</th><th>Index</th><th>Entry</th><th>SL</th><th>Target</th><th>Exit</th><th>Points</th><th>R:R</th>' +
             '<th>Side</th><th>Result</th><th>Reversal</th><th>Setup & PCR</th><th>Mistake</th><th>Screenshot</th><th>Actions</th>' +
           '</tr></thead>' +
           '<tbody>' + rows + '</tbody>' +
@@ -2850,8 +2921,9 @@
 
       const pts = Number(t.points_captured) || 0;
       const ptsCls = pts > 0 ? "text-profit" : (pts < 0 ? "text-loss" : "");
+      const rrVal = t.risk_reward || calculateRR(t.entry_price, t.sl_price, t.points_captured);
 
-      document.getElementById("detailModalTitle").textContent = t.date + " · " + t.side + " (" + t.result + ")";
+      document.getElementById("detailModalTitle").textContent = t.date + " · " + (t.index_name ? t.index_name + " · " : "") + t.side + " (" + t.result + ")";
       document.getElementById("detailModalSub").textContent = "ID: " + t.trade_id + " · Owner: " + t.owner_id;
 
       const shots = t.screenshots || [];
@@ -2879,9 +2951,11 @@
 
       document.getElementById("detailModalBody").innerHTML =
         '<div class="detail-grid">' +
+          '<div class="detail-box"><div class="detail-box-label">Index</div><div class="detail-box-val">' + escapeHtml(t.index_name || "—") + '</div></div>' +
           '<div class="detail-box"><div class="detail-box-label">Entry Price</div><div class="detail-box-val tabular">' + formatNum(t.entry_price) + '</div></div>' +
           '<div class="detail-box"><div class="detail-box-label">Exit Price</div><div class="detail-box-val tabular">' + formatNum(t.exit_price) + '</div></div>' +
           '<div class="detail-box"><div class="detail-box-label">Points Captured</div><div class="detail-box-val tabular ' + ptsCls + '">' + formatPoints(pts) + '</div></div>' +
+          '<div class="detail-box"><div class="detail-box-label">Risk : Reward</div><div class="detail-box-val tabular ' + (rrVal ? ptsCls : '') + '">' + escapeHtml(rrVal || "—") + '</div></div>' +
           '<div class="detail-box"><div class="detail-box-label">SL Price</div><div class="detail-box-val tabular">' + formatNum(t.sl_price) + '</div></div>' +
           '<div class="detail-box"><div class="detail-box-label">Target Price</div><div class="detail-box-val tabular">' + formatNum(t.target_price) + '</div></div>' +
           '<div class="detail-box"><div class="detail-box-label">Reversal Trade</div><div class="detail-box-val">' + escapeHtml(t.reversal || "N/A") + '</div></div>' +
@@ -3340,11 +3414,13 @@
           Trade_ID: t.trade_id,
           Owner_ID: t.owner_id,
           Date: t.date,
+          Index: t.index_name || "",
           Entry_Price: t.entry_price === null ? "" : t.entry_price,
           SL_Price: t.sl_price === null ? "" : t.sl_price,
           Target_Price: t.target_price === null ? "" : t.target_price,
           Exit_Price: t.exit_price === null ? "" : t.exit_price,
           Points_Captured: t.points_captured,
+          Risk_Reward: t.risk_reward || calculateRR(t.entry_price, t.sl_price, t.points_captured),
           Side: t.side,
           Result: t.result,
           Reversal: t.reversal,
