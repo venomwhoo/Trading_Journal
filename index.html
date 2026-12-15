@@ -2120,6 +2120,36 @@
       return "1 : " + ratio.toFixed(2);
     }
 
+    function extractIndexFromTrade(t) {
+      if (t.index_name && String(t.index_name).trim()) {
+        return String(t.index_name).trim();
+      }
+      const notesStr = String(t.notes || "");
+      const match = notesStr.match(/\[INDEX:(NIFTY 50|SENSEX)\]/i);
+      return match ? match[1].toUpperCase() : "";
+    }
+
+    function cleanNotesForDisplay(notes) {
+      return String(notes || "").replace(/\s*\[INDEX:(NIFTY 50|SENSEX)\]\s*/gi, "").trim();
+    }
+
+    function embedIndexInNotes(notes, indexName) {
+      const cleaned = cleanNotesForDisplay(notes);
+      if (!indexName) return cleaned;
+      return (cleaned ? cleaned + "\n" : "") + "[INDEX:" + indexName + "]";
+    }
+
+    function normalizeTrades(trades) {
+      return (Array.isArray(trades) ? trades : []).map(function(t) {
+        const idx = extractIndexFromTrade(t);
+        return Object.assign({}, t, {
+          index_name: idx,
+          notes: cleanNotesForDisplay(t.notes),
+          risk_reward: t.risk_reward || calculateRR(t.entry_price, t.sl_price, t.points_captured)
+        });
+      });
+    }
+
     function todayISO() {
       const d = new Date();
       const y = d.getFullYear();
@@ -2185,7 +2215,7 @@
       try {
         const res = await apiPost({ action: "login", ownerId: targetUser });
         state.currentUser = targetUser;
-        state.trades = Array.isArray(res.trades) ? res.trades : [];
+        state.trades = normalizeTrades(res.trades);
         state.screenshots = Array.isArray(res.screenshots) ? res.screenshots : [];
         state.lastSync = new Date();
         sessionStorage.setItem(SESSION_KEY, targetUser);
@@ -2238,7 +2268,7 @@
       showLoader("Fetching latest trades from Google Sheets...");
       try {
         const res = await apiGet({ action: "getTrades", ownerId: state.currentUser });
-        state.trades = Array.isArray(res.trades) ? res.trades : [];
+        state.trades = normalizeTrades(res.trades);
         state.screenshots = Array.isArray(res.screenshots) ? res.screenshots : [];
         state.lastSync = new Date();
         updateSyncLabels();
@@ -2724,6 +2754,8 @@
         return;
       }
 
+      const rawNotes = document.getElementById("fNotes").value.trim();
+
       const tradePayload = {
         date: date,
         index_name: indexName,
@@ -2739,7 +2771,7 @@
         setup_pcr: document.getElementById("fSetup").value.trim(),
         mistake_lesson: document.getElementById("fMistake").value.trim(),
         market_observation: document.getElementById("fObservation").value.trim(),
-        notes: document.getElementById("fNotes").value.trim()
+        notes: embedIndexInNotes(rawNotes, indexName)
       };
 
       const uploads = [].concat(
@@ -2771,7 +2803,7 @@
         }
 
         const fresh = await apiGet({ action: "getTrades", ownerId: state.currentUser });
-        state.trades = Array.isArray(fresh.trades) ? fresh.trades : [];
+        state.trades = normalizeTrades(fresh.trades);
         state.screenshots = Array.isArray(fresh.screenshots) ? fresh.screenshots : [];
         state.lastSync = new Date();
 
@@ -2793,7 +2825,7 @@
       try {
         await apiPost({ action: "deleteTrade", ownerId: state.currentUser, tradeId: tradeId });
         const fresh = await apiGet({ action: "getTrades", ownerId: state.currentUser });
-        state.trades = Array.isArray(fresh.trades) ? fresh.trades : [];
+        state.trades = normalizeTrades(fresh.trades);
         state.screenshots = Array.isArray(fresh.screenshots) ? fresh.screenshots : [];
         state.lastSync = new Date();
         closeModal("detailModal");
@@ -2872,7 +2904,7 @@
         return (
           '<tr>' +
             '<td class="tabular" style="font-weight: 600; white-space: nowrap;">' + escapeHtml(t.date) + '</td>' +
-            '<td><span class="badge badge-neutral">' + escapeHtml(t.index_name || "—") + '</span></td>' +
+            '<td style="white-space: nowrap;"><span class="badge badge-neutral">' + escapeHtml(t.index_name || "—") + '</span></td>' +
             '<td class="tabular">' + formatNum(t.entry_price) + '</td>' +
             '<td class="tabular">' + formatNum(t.sl_price) + '</td>' +
             '<td class="tabular">' + formatNum(t.target_price) + '</td>' +
